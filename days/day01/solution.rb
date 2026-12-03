@@ -22,7 +22,7 @@ module AoC
     private
 
     def sorted_tally
-      lines.tally.sort_by { |_, v| -v }
+      @sorted_tally ||= lines.tally.sort_by { |_, v| -v }
     end
   end
 end
