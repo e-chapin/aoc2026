@@ -1,0 +1,18 @@
+# Puzzle inputs are personal and AoC asks that they not be shared publicly.
+days/*/input.txt
+
+# Session cookie / user agent
+.env
+
+# Tooling
+.bundle/
+vendor/
+coverage/
+.idea/
+.vscode/
+.DS_Store
+
+# Editor swap/backup files (a .env.swp can hold your session cookie)
+*.swp
+*.swo
+*~

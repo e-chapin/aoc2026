@@ -1,0 +1,125 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "erb"
+require "fileutils"
+require "benchmark"
+require_relative "../lib/aoc"
+
+USAGE = <<~TXT
+  Usage: bin/aoc <command> <day> [options]
+
+    new   <day>              scaffold days/dayNN (solution, test, example.txt)
+    run   <day> [-e] [-p N]  run against input.txt (-e: example.txt, -p: only part N)
+    test  <day>              run that day's tests
+    fetch <day>              download your input to days/dayNN/input.txt
+                             (opt-in; needs AOC_SESSION, see README)
+TXT
+
+def die(msg) = abort("aoc: #{msg}")
+
+def load_env
+  path = File.join(AoC::ROOT, ".env")
+  return unless File.exist?(path)
+
+  File.foreach(path) do |line|
+    next if line.strip.empty? || line.start_with?("#")
+
+    key, val = line.strip.split("=", 2)
+    ENV[key] ||= val.to_s.delete_prefix('"').delete_suffix('"')
+  end
+end
+
+def parse_day(arg)
+  day = Integer(arg || "", exception: false)
+  die "day must be 1-25\n\n#{USAGE}" unless day&.between?(1, 25)
+  day
+end
+
+def cmd_new(day)
+  dir = AoC.day_dir(day)
+  klass = AoC.class_name(day)
+  year = AoC::YEAR
+  FileUtils.mkdir_p(dir)
+
+  { "solution.rb" => "solution.rb.erb", "test.rb" => "test.rb.erb" }.each do |out, tpl|
+    path = File.join(dir, out)
+    next puts("exists  #{path}") if File.exist?(path)
+
+    src = File.read(File.join(AoC::ROOT, "templates", tpl))
+    File.write(path, ERB.new(src).result(binding))
+    puts "created #{path}"
+  end
+
+  %w[example.txt input.txt].each do |f|
+    path = File.join(dir, f)
+    FileUtils.touch(path) unless File.exist?(path)
+  end
+  puts "\nPaste the example into example.txt and your input into input.txt (or `bin/aoc fetch #{day}`)."
+end
+
+def cmd_run(day, argv)
+  example = argv.delete("-e") || argv.delete("--example")
+  only = (i = argv.index("-p")) ? Integer(argv[i + 1]) : nil
+
+  dir = AoC.day_dir(day)
+  die "no #{dir}; run `bin/aoc new #{day}` first" unless File.exist?(File.join(dir, "solution.rb"))
+  require File.join(dir, "solution.rb")
+
+  file = File.join(dir, example ? "example.txt" : "input.txt")
+  input = File.exist?(file) ? File.read(file) : ""
+  die "#{File.basename(file)} is empty" if input.strip.empty?
+
+  solver = AoC.const_get(AoC.class_name(day)).new(input)
+  puts "Day #{day}#{' (example)' if example}"
+  [1, 2].each do |n|
+    next if only && only != n
+
+    result = nil
+    secs = Benchmark.realtime { result = solver.public_send(:"part#{n}") }
+    printf("  Part %d: %-20s (%.1f ms)\n", n, result.inspect, secs * 1000)
+  end
+end
+
+def cmd_test(day)
+  test = File.join(AoC.day_dir(day), "test.rb")
+  die "no #{test}" unless File.exist?(test)
+  exec(RbConfig.ruby, test)
+end
+
+# Opt-in input download. Follows the AoC automation guidelines:
+# caches locally (never re-downloads), sends an identifying User-Agent,
+# and refuses before the puzzle unlocks.
+def cmd_fetch(day)
+  require "net/http"
+  load_env
+
+  dir = AoC.day_dir(day)
+  path = File.join(dir, "input.txt")
+  if File.exist?(path) && !File.read(path).strip.empty?
+    return puts("already have #{path}; not re-downloading")
+  end
+
+  session = ENV["AOC_SESSION"] or die "set AOC_SESSION in .env (see README)"
+  agent = ENV["AOC_USER_AGENT"] or die "set AOC_USER_AGENT in .env (see README)"
+
+  unlock = Time.new(AoC::YEAR, 12, day, 0, 0, 0, "-05:00")
+  die "day #{day} unlocks at #{unlock.localtime}" if Time.now < unlock
+
+  uri = URI("https://adventofcode.com/#{AoC::YEAR}/day/#{day}/input")
+  res = Net::HTTP.get_response(uri, { "Cookie" => "session=#{session}", "User-Agent" => agent })
+  die "HTTP #{res.code}: #{res.body.to_s.strip[0, 200]}" unless res.is_a?(Net::HTTPSuccess)
+
+  FileUtils.mkdir_p(dir)
+  File.write(path, res.body)
+  puts "saved #{path} (#{res.body.lines.size} lines)"
+end
+
+cmd, day_arg, *rest = ARGV
+case cmd
+when "new"   then cmd_new(parse_day(day_arg))
+when "run"   then cmd_run(parse_day(day_arg), rest)
+when "test"  then cmd_test(parse_day(day_arg))
+when "fetch" then cmd_fetch(parse_day(day_arg))
+else puts USAGE
+end
