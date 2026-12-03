@@ -3,17 +3,20 @@
 
 require "erb"
 require "fileutils"
-require "benchmark"
+require "uri"
 require_relative "../lib/aoc"
 
 USAGE = <<~TXT
   Usage: bin/aoc <command> <day> [options]
 
-    new   <day>              scaffold days/dayNN (solution, test, example.txt)
-    run   <day> [-e] [-p N]  run against input.txt (-e: example.txt, -p: only part N)
-    test  <day>              run that day's tests
-    fetch <day>              download your input to days/dayNN/input.txt
-                             (opt-in; needs AOC_SESSION, see README)
+    new    <day>              scaffold days/dayNN (solution, test, example.txt)
+    run    <day> [-e] [-p N]  run against input.txt (-e: example.txt, -p: only part N)
+    test   <day>              run that day's tests
+    fetch  <day>              save puzzle.md and input.txt into days/dayNN
+                              (re-run after solving part 1 to add part 2;
+                              input is only downloaded once)
+
+  fetch is opt-in and needs AOC_SESSION in .env (see README).
 TXT
 
 def die(msg) = abort("aoc: #{msg}")
@@ -66,19 +69,7 @@ def cmd_run(day, argv)
   die "no #{dir}; run `bin/aoc new #{day}` first" unless File.exist?(File.join(dir, "solution.rb"))
   require File.join(dir, "solution.rb")
 
-  file = File.join(dir, example ? "example.txt" : "input.txt")
-  input = File.exist?(file) ? File.read(file) : ""
-  die "#{File.basename(file)} is empty" if input.strip.empty?
-
-  solver = AoC.const_get(AoC.class_name(day)).new(input)
-  puts "Day #{day}#{' (example)' if example}"
-  [1, 2].each do |n|
-    next if only && only != n
-
-    result = nil
-    secs = Benchmark.realtime { result = solver.public_send(:"part#{n}") }
-    printf("  Part %d: %-20s (%.1f ms)\n", n, result.inspect, secs * 1000)
-  end
+  exit 1 unless AoC.const_get(AoC.class_name(day)).run(example: !!example, only:)
 end
 
 def cmd_test(day)
@@ -90,15 +81,9 @@ end
 # Opt-in input download. Follows the AoC automation guidelines:
 # caches locally (never re-downloads), sends an identifying User-Agent,
 # and refuses before the puzzle unlocks.
-def cmd_fetch(day)
+def aoc_get(day, suffix = "")
   require "net/http"
   load_env
-
-  dir = AoC.day_dir(day)
-  path = File.join(dir, "input.txt")
-  if File.exist?(path) && !File.read(path).strip.empty?
-    return puts("already have #{path}; not re-downloading")
-  end
 
   session = ENV["AOC_SESSION"] or die "set AOC_SESSION in .env (see README)"
   agent = ENV["AOC_USER_AGENT"] or die "set AOC_USER_AGENT in .env (see README)"
@@ -106,13 +91,62 @@ def cmd_fetch(day)
   unlock = Time.new(AoC::YEAR, 12, day, 0, 0, 0, "-05:00")
   die "day #{day} unlocks at #{unlock.localtime}" if Time.now < unlock
 
-  uri = URI("https://adventofcode.com/#{AoC::YEAR}/day/#{day}/input")
+  uri = URI("https://adventofcode.com/#{AoC::YEAR}/day/#{day}#{suffix}")
   res = Net::HTTP.get_response(uri, { "Cookie" => "session=#{session}", "User-Agent" => agent })
   die "HTTP #{res.code}: #{res.body.to_s.strip[0, 200]}" unless res.is_a?(Net::HTTPSuccess)
 
+  res.body.force_encoding(Encoding::UTF_8)
+end
+
+# Saves the puzzle text (always refreshed, so re-running after part 1 picks up
+# part 2) and the input (downloaded once, then cached).
+def cmd_fetch(day)
+  fetch_puzzle(day)
+  fetch_input(day)
+end
+
+def fetch_input(day)
+  dir = AoC.day_dir(day)
+  path = File.join(dir, "input.txt")
+  if File.exist?(path) && !File.read(path).strip.empty?
+    return puts("cached  #{path}")
+  end
+
+  body = aoc_get(day, "/input")
   FileUtils.mkdir_p(dir)
-  File.write(path, res.body)
-  puts "saved #{path} (#{res.body.lines.size} lines)"
+  File.write(path, body)
+  puts "saved   #{path} (#{body.lines.size} lines)"
+end
+
+# Puzzle page -> Markdown. Part 2 only appears once you've solved part 1,
+# so re-run this after submitting part 1 (it overwrites puzzle.md).
+def puzzle_markdown(html, day)
+  require "bundler/setup"
+  require "reverse_markdown"
+
+  doc = Nokogiri::HTML(html)
+  articles = doc.css("article.day-desc")
+  die "no puzzle text found on the page" if articles.empty?
+
+  base = URI("https://adventofcode.com/#{AoC::YEAR}/day/#{day}")
+  articles.css("a[href]").each { _1["href"] = base.merge(_1["href"]).to_s }
+
+  md = articles.map { ReverseMarkdown.convert(_1.to_html, github_flavored: true).strip }
+  answers = doc.css("main > p").map(&:text).grep(/Your puzzle answer was/)
+
+  out = ["<!-- https://adventofcode.com/#{AoC::YEAR}/day/#{day} -->", *md]
+  out << answers.map { "> #{_1.strip}" }.join("\n") unless answers.empty?
+  out.join("\n\n") + "\n"
+end
+
+def fetch_puzzle(day)
+  dir = AoC.day_dir(day)
+  path = File.join(dir, "puzzle.md")
+  md = puzzle_markdown(aoc_get(day), day)
+  FileUtils.mkdir_p(dir)
+  File.write(path, md)
+  parts = md.scan(/^## /).size
+  puts "saved   #{path} (#{parts >= 2 ? 'parts 1 and 2' : 'part 1'})"
 end
 
 cmd, day_arg, *rest = ARGV

@@ -1,5 +1,6 @@
 # Puzzle inputs are personal and AoC asks that they not be shared publicly.
 days/*/input.txt
+days/*/puzzle.md
 
 # Session cookie / user agent
 .env
