@@ -4,23 +4,26 @@ require_relative "../../lib/aoc"
 module AoC
   class Day01 < Solution
     def part1
-      top.reduce(:*)
+      most_frequent_ids.reduce(:*)
     end
 
     def part2
+      least_frequent_ids.reduce(:*)
     end
 
-    def id_map(lines)
-      frequency = Hash.new(0)
-      lines.map { |line| frequency[line] = frequency[line].to_i + 1 }
-      frequency
+    def most_frequent_ids(n: 3)
+      sorted_tally.first(n).map { |id, _| id.to_i }
     end
 
-    def top(n: 3)
-      id_map(lines).sort_by { |_, v| -v }.first(n).flat_map{|arr| arr[0].to_i}
+    def least_frequent_ids(n: 3)
+      sorted_tally.last(n).map { |id, _| id.to_i }
     end
 
+    private
 
+    def sorted_tally
+      lines.tally.sort_by { |_, v| -v }
+    end
   end
 end
 
