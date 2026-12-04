@@ -19,26 +19,43 @@ module AoC
     attr_reader :input
 
     def self.day = name[/\d+\z/].to_i
-    def self.input_path(example: false) = File.join(AoC.day_dir(day), example ? "example.txt" : "input.txt")
+    def self.input_path(example: false, part: 1)
+      example ? example_path(part) : File.join(AoC.day_dir(day), "input.txt")
+    end
 
-    # Prints both parts (or just `only`) with timings. Returns false if the
-    # input file is missing or empty.
+    # example2.txt when part 2 has its own example, otherwise example1.txt.
+    def self.example_path(part)
+      own = File.join(AoC.day_dir(day), "example#{part}.txt")
+      return own if part == 1 || present?(own)
+
+      example_path(1)
+    end
+
+    def self.example_input(part) = read(example_path(part))
+
+    def self.read(path) = File.exist?(path) ? File.read(path) : ""
+    def self.present?(path) = !read(path).strip.empty?
+
+    # Prints both parts (or just `only`) with timings. Parts can read different
+    # files (example1/example2), so each gets the solver for its own file.
+    # Returns false if no part had a non-empty file to run against.
     def self.run(example: false, only: nil)
-      path = input_path(example:)
-      text = File.exist?(path) ? File.read(path) : ""
-      label = "Day #{day}#{' (example)' if example}"
-      return puts("#{label}: #{File.basename(path)} is empty") || false if text.strip.empty?
-
-      solver = new(text)
-      puts label
+      puts "Day #{day}#{' (example)' if example}"
+      solvers = {}
+      ran = false
       [1, 2].each do |n|
         next if only && only != n
 
+        path = input_path(example:, part: n)
+        next puts("  Part #{n}: #{File.basename(path)} is empty") unless present?(path)
+
+        solver = solvers[path] ||= new(read(path), example:)
         result = nil
         secs = Benchmark.realtime { result = solver.public_send(:"part#{n}") }
         printf("  Part %d: %-20s (%.1f ms)\n", n, result.inspect, secs * 1000)
+        ran = true
       end
-      true
+      ran
     end
 
     # Used when a solution file is run directly: shows the example results,
@@ -49,12 +66,32 @@ module AoC
       run(example: false) unless argv.include?("-e")
     end
 
+    # Takes `example:` without each day's `initialize(input)` having to accept
+    # it: the flag is set before `initialize` runs, so `debug` works in there too.
+    def self.new(input, example: false)
+      solver = allocate
+      solver.instance_variable_set(:@example, example)
+      solver.send(:initialize, input)
+      solver
+    end
+
     def initialize(input)
       @input = input
     end
 
+    def example? = @example
+
     def part1 = nil
     def part2 = nil
+
+    # Like `pp`, but only prints when running on an example, so debug output
+    # doesn't flood the real-input run. Returns its argument, so it can wrap
+    # an expression in place: `groups = debug(chars.group_by { ... })`.
+    def debug(*values)
+      return pp(*values) if example?
+
+      values.size <= 1 ? values.first : values
+    end
 
     # --- parsing helpers ---------------------------------------------------
     def lines      = input.lines(chomp: true)

@@ -9,8 +9,8 @@ require_relative "../lib/aoc"
 USAGE = <<~TXT
   Usage: bin/aoc <command> <day> [options]
 
-    new    <day>              scaffold days/dayNN (solution, test, example.txt)
-    run    <day> [-e] [-p N]  run against input.txt (-e: example.txt, -p: only part N)
+    new    <day>              scaffold days/dayNN (solution, test, example1/2.txt)
+    run    <day> [-e] [-p N]  run against input.txt (-e: examples, -p: only part N)
     test   <day>              run that day's tests
     fetch  <day>              save puzzle.md and input.txt into days/dayNN
                               (re-run after solving part 1 to add part 2;
@@ -54,11 +54,12 @@ def cmd_new(day)
     puts "created #{path}"
   end
 
-  %w[example.txt input.txt].each do |f|
+  %w[example1.txt example2.txt input.txt].each do |f|
     path = File.join(dir, f)
     FileUtils.touch(path) unless File.exist?(path)
   end
-  puts "\nPaste the example into example.txt and your input into input.txt (or `bin/aoc fetch #{day}`)."
+  puts "\nPaste the example into example1.txt (and part 2's into example2.txt if it differs;\n" \
+       "an empty example2.txt falls back to example1.txt). Put your input in input.txt (or `bin/aoc fetch #{day}`)."
 end
 
 def cmd_run(day, argv)

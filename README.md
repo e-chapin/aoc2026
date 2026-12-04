@@ -11,12 +11,12 @@ bundle install
 ## Daily loop
 
 ```sh
-bin/aoc new 1          # scaffold days/day01/{solution.rb,test.rb,example.txt,input.txt}
-# paste the example into example.txt, set EXPECTED in test.rb
+bin/aoc new 1          # scaffold days/day01/{solution.rb,test.rb,example1.txt,example2.txt,input.txt}
+# paste the example into example1.txt (part 2's into example2.txt if it differs), set EXPECTED in test.rb
 bin/aoc test 1         # check against the example
 # paste your input into input.txt (or: bin/aoc fetch 1, which also saves puzzle.md)
 bin/aoc run 1          # both parts, with timing
-bin/aoc run 1 -e       # run against example.txt
+bin/aoc run 1 -e       # run against the examples
 bin/aoc run 1 -p 2     # only part 2
 rake                   # every test (helpers + all days)
 ruby days/day01/solution.rb   # or "Run current file" in RubyMine: example + real answers
@@ -29,13 +29,14 @@ bin/aoc            CLI: new / run / test / fetch
 lib/aoc.rb         AoC::Solution base class + parsing helpers
 lib/aoc/grid.rb    Complex-keyed 2D grid with neighbors / directions
 templates/         ERB templates used by `bin/aoc new`
-days/dayNN/        solution.rb, test.rb, example.txt, input.txt (gitignored)
+days/dayNN/        solution.rb, test.rb, example1.txt, example2.txt, input.txt (gitignored)
 test/              tests for the shared helpers
 ```
 
 Inside a solution, `input` is the raw string, and these helpers are available:
 `lines`, `paragraphs`, `ints`, `line_ints`, `chars_grid`, `grid`.
-Drop `debugger` anywhere to break into the `debug` gem.
+Drop `debugger` anywhere to break into the `debug` gem, or use `debug(value)`,
+which pretty-prints only on example runs and returns `value`.
 
 ## Fetching inputs and puzzle text (optional)
 
